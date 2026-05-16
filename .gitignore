@@ -20,6 +20,20 @@ dist-ssr
 .wrangler/
 .dev.vars
 
+# Vercel
+.vercel/
+
+# Verdent skill scratch (env pulls, deploy tmp)
+.verdent-tmp/
+
+# Supabase CLI cache
+supabase/.temp/
+
+# Local env overrides (real secrets live here, never committed).
+# .env itself stays tracked but must contain only public/publishable values.
+.env.local
+.env.*.local
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -30,3 +44,4 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+.vercel

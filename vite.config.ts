@@ -1,31 +1,44 @@
-// @lovable.dev/vite-tanstack-config already includes the following — do NOT add them manually
-// or the app will break with duplicate plugins:
-//   - tanstackStart, viteReact, tailwindcss, tsConfigPaths, cloudflare (build-only),
-//     componentTagger (dev-only), VITE_* env injection, @ path alias, React/TanStack dedupe,
-//     error logger plugins, and sandbox detection (port/host/strictPort).
-// You can pass additional config via defineConfig({ vite: { ... } }) if needed.
+// Manual Vite config — replaces @lovable.dev/vite-tanstack-config.
+// Targets Vercel via Nitro's vercel preset (auto-detected from VERCEL env).
+// Reproduces every plugin the Lovable wrapper hid: tanstackStart, viteReact,
+// tailwindcss, tsConfigPaths, @ alias, React/TanStack dedupe, and VITE_*
+// env injection. componentTagger + error-logger were dev-only Lovable
+// devtools and are intentionally omitted — they do not affect production.
 import path from "node:path";
-import { loadEnv } from "vite";
-import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { defineConfig, loadEnv } from "vite";
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
+import viteReact from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
+import tsConfigPaths from "vite-tsconfig-paths";
+import { nitro } from "nitro/vite";
 
-// Load all env vars (no prefix) into process.env so server routes can read
-// non-VITE_ secrets like SUPABASE_SERVICE_ROLE_KEY. Do NOT expose these to the client.
+// Make all .env values available to server routes via process.env (matches
+// Lovable's behavior so SUPABASE_SERVICE_ROLE_KEY, RESEND_API_KEY, etc. work).
+// Do NOT expose secrets without VITE_ prefix to the client bundle.
 const serverEnv = loadEnv(process.env.NODE_ENV || "development", process.cwd(), "");
 Object.assign(process.env, serverEnv);
 
-// Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
-// @cloudflare/vite-plugin builds from this — wrangler.jsonc main alone is insufficient.
 export default defineConfig({
-  tanstackStart: {
-    server: { entry: "server" },
-  },
-  vite: {
-    resolve: {
-      alias: {
-        "entities/lib/decode.js": path.resolve(__dirname, "node_modules/entities/lib/decode.js"),
-        "entities/lib/encode.js": path.resolve(__dirname, "node_modules/entities/lib/encode.js"),
-        "entities": path.resolve(__dirname, "node_modules/entities"),
-      },
+  resolve: {
+    alias: {
+      "@": path.resolve(__dirname, "./src"),
+      // entities pinning — same trick the Lovable config used to keep
+      // react-email / cheerio / html-react-parser on a single entities version.
+      "entities/lib/decode.js": path.resolve(__dirname, "node_modules/entities/lib/decode.js"),
+      "entities/lib/encode.js": path.resolve(__dirname, "node_modules/entities/lib/encode.js"),
+      entities: path.resolve(__dirname, "node_modules/entities"),
     },
+    dedupe: ["react", "react-dom", "@tanstack/react-router", "@tanstack/react-start"],
   },
+  plugins: [
+    tsConfigPaths(),
+    tailwindcss(),
+    tanstackRouter({ target: "react", autoCodeSplitting: true }),
+    tanstackStart(),
+    viteReact(),
+    // Nitro builds the server. Preset is auto-selected: locally → 'node-server',
+    // on Vercel CI (VERCEL=1) → 'vercel'. Force with NITRO_PRESET if needed.
+    nitro(),
+  ],
 });
